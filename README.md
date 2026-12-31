@@ -103,26 +103,22 @@ sudo "/Library/Image Capture/Devices/Brother DS-720D.app/Contents/Resources/unin
 
 ## Alternatives
 
-Two other free drivers for this scanner, compared from their code and documentation on December 31, 2026:
+Three other free projects for this scanner, compared from their code and documentation on December 31, 2026:
 
-| | This driver | [ds720d-airscan](https://github.com/frugonn-gamin/ds720d-airscan) | [ds720d-macos](https://github.com/Korben00/ds720d-macos) |
-| --- | --- | --- | --- |
-| How the Mac sees it | USB scanner | Network scanner | USB scanner |
-| Always running | Nothing | Three small programs | Nothing |
-| Oldest macOS | 10.15.4 on Intel, 11 on Apple silicon | 11 | 14 |
-| Resolution | 150, 200, 300, 600 dpi | 150, 200, 300, 600 dpi | 300 dpi |
-| Color modes | Color, gray, black and white | Color, gray, black and white | Color |
-| Trims to the paper | Yes | Yes | Yes |
-| What its root helper allows | Only the commands needed to scan | Any command except one for firmware | Only preparing the USB connection |
-| Scan interrupted | Keeps the part already scanned | Drops the sheet | Drops the sheet |
-| Installer | macOS warns, not signed | macOS warns, not signed | Signed and approved by Apple |
-| Status | Released | Released | Experimental preview |
-
-Pick this one for the simplest setup, an older Mac, or if you want nothing running in the background. Pick
-ds720d-macos if you need a signed installer and 300 dpi color is enough.
-
-There is also [brother-portable-scanner-macos](https://github.com/10YAR/brother-portable-scanner-macos), a separate
-scanning app instead of a driver.
+| | This driver | [ds720d-airscan](https://github.com/frugonn-gamin/ds720d-airscan) | [ds720d-macos](https://github.com/Korben00/ds720d-macos) | [brother-portable-scanner-macos](https://github.com/10YAR/brother-portable-scanner-macos) |
+| --- | --- | --- | --- | --- |
+| Works in Image Capture and Preview | Yes | Yes | Yes | No, only in its own app |
+| How the Mac sees it | USB scanner | Network scanner | USB scanner | Not as a scanner |
+| Always running | Nothing | Three small programs | Nothing | Nothing |
+| Oldest macOS | 10.15.4 on Intel, 11 on Apple silicon | 11 | 14 | 14 |
+| Resolution | 150, 200, 300, 600 dpi | 150, 200, 300, 600 dpi | 300 dpi | 150, 200, 300 dpi |
+| Color modes | Color, gray, black and white | Color, gray, black and white | Color | Color, gray, black and white |
+| Trims to the paper | Yes | Yes | Yes | Yes |
+| What it can do as root | Only the commands needed to scan | Any command except one for firmware | Only preparing the USB connection | Only preparing the USB connection |
+| Admin password | Once, to install | Once, to install | Once, to install | Each time you plug in the scanner, or once |
+| Scan interrupted | Keeps the part already scanned | Drops the sheet | Drops the sheet | Drops the sheet |
+| Download | macOS warns, not signed | macOS warns, not signed | Signed and approved by Apple | macOS warns, not signed |
+| Status | Released | Released | Experimental preview | Released, DS-720D support is experimental |
 
 ## About
 
