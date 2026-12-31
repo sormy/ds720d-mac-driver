@@ -16,17 +16,18 @@ private final class RecordingTransport: SCSITransport, @unchecked Sendable {
 private func withRelay(_ transport: RecordingTransport, _ body: (RelayClient) throws -> Void) throws {
     let requests = Pipe()
     let replies = Pipe()
-    let server = DispatchWorkItem {
+    let serverFinished = DispatchSemaphore(value: 0)
+    // Both ends block while they wait, and small machines run out of shared threads.
+    Thread.detachNewThread {
         #expect(throws: Never.self) {
             try RelayServer(
                 transport: transport, input: requests.fileHandleForReading,
                 output: replies.fileHandleForWriting
             ).run()
         }
+        serverFinished.signal()
     }
-    // Both ends block while they wait, so the server cannot share the test's limited threads.
-    DispatchQueue.global().async(execute: server)
-    defer { server.wait() }
+    defer { serverFinished.wait() }
     defer { try? requests.fileHandleForWriting.close() }
     try body(RelayClient(input: replies.fileHandleForReading, output: requests.fileHandleForWriting))
 }
