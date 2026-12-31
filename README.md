@@ -118,7 +118,7 @@ Three other free projects for this scanner, compared from their code and documen
 | Admin password | Once, to install | Once, to install | Once, to install | Each time you plug in the scanner, or once |
 | Scan interrupted | Keeps the part already scanned | Drops the sheet | Drops the sheet | Drops the sheet |
 | Download | macOS warns, not signed | macOS warns, not signed | Signed and approved by Apple | macOS warns, not signed |
-| Status | Released | Released | Experimental preview | Released, DS-720D support is experimental |
+| Status | Released | Released | Experimental | Experimental |
 
 ## About
 
