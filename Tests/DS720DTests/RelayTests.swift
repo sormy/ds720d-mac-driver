@@ -13,26 +13,29 @@ private final class RecordingTransport: SCSITransport, @unchecked Sendable {
     }
 }
 
-private func withRelay(_ transport: RecordingTransport, _ body: (RelayClient) throws -> Void) async throws {
+private func withRelay(_ transport: RecordingTransport, _ body: (RelayClient) throws -> Void) throws {
     let requests = Pipe()
     let replies = Pipe()
-    let server = Task.detached {
-        try RelayServer(
-            transport: transport, input: requests.fileHandleForReading, output: replies.fileHandleForWriting
-        ).run()
+    let server = DispatchWorkItem {
+        #expect(throws: Never.self) {
+            try RelayServer(
+                transport: transport, input: requests.fileHandleForReading,
+                output: replies.fileHandleForWriting
+            ).run()
+        }
     }
-    let client = RelayClient(input: replies.fileHandleForReading, output: requests.fileHandleForWriting)
-    let result = Result { try body(client) }
-    try requests.fileHandleForWriting.close()
-    try await server.value
-    try result.get()
+    // Both ends block while they wait, so the server cannot share the test's limited threads.
+    DispatchQueue.global().async(execute: server)
+    defer { server.wait() }
+    defer { try? requests.fileHandleForWriting.close() }
+    try body(RelayClient(input: replies.fileHandleForReading, output: requests.fileHandleForWriting))
 }
 
-@Test func relayCarriesDataBothWays() async throws {
+@Test func relayCarriesDataBothWays() throws {
     let transport = RecordingTransport()
     let write = VendorRequest.write(Data([1, 2, 3])).scsiRequest
     let read = VendorRequest.read(.scanner, length: SCSIRequest.maxTransferLength).scsiRequest
-    try await withRelay(transport) { client in
+    try withRelay(transport) { client in
         let written = try client.perform(write)
         let received = try client.perform(read)
         #expect(written.isEmpty)
@@ -61,9 +64,9 @@ private func vendorBlock(group: UInt8, stage: UInt8, mailbox: UInt8) -> [UInt8] 
     SCSIRequest(commandBlock: [0xC3, 0x07, 0, 0, 0, 0, 0, 0, 0, 4], transfer: .send(Data(count: 4))),
     SCSIRequest(commandBlock: [0xC4, 0x07, 0, 0, 0, 0, 0, 0, 0, 4], transfer: .send(Data(count: 4))),
 ])
-func relayRefusesFirmwareAndUnknownRequests(request: SCSIRequest) async throws {
+func relayRefusesFirmwareAndUnknownRequests(request: SCSIRequest) throws {
     let transport = RecordingTransport()
-    try await withRelay(transport) { client in
+    try withRelay(transport) { client in
         #expect(throws: RelayClient.Failure.rejected("requestNotAllowed")) {
             try client.perform(request)
         }
