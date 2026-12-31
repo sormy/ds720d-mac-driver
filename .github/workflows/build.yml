@@ -18,7 +18,16 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - run: swift test
+      - run: swift build --build-tests
+      - name: Test, and show where it is stuck
+        run: |
+          (sleep 60; for p in $(pgrep swiftpm-testing; pgrep xctest); do sudo sample $p 2 -mayDie -file /dev/stdout; done; pkill swiftpm-testing; pkill xctest) &
+          swift test --skip-build
+      - name: Test one by one
+        if: always()
+        run: |
+          (sleep 60; pkill swiftpm-testing; pkill xctest) &
+          swift test --skip-build --no-parallel
 
   build:
     runs-on: macos-26
