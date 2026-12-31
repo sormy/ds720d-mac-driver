@@ -21,7 +21,8 @@ and other apps that can scan.
 | Paper | Up to 8.5 inches wide. Up to 32 inches long, or 16 inches for both sides |
 | Long receipts | Yes, tested with a 12 inch receipt |
 
-Not supported: true 600×600 dpi, calibration, 16-bit color.
+Color is 24-bit, the most the scanner puts out. Not supported: calibration, and true 600×600 dpi, because the
+scanner only sends 300 dots per inch across the page.
 
 ## Install
 

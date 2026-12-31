@@ -35,9 +35,10 @@ struct StripRenderer {
         guard !lines.isEmpty else { return Data() }
         let planes = try (0..<RawStrip.channelCount).map { try plane($0, of: lines) }
         switch settings.colorMode {
-        case .color: return Self.interleaved(planes)
-        case .grayscale: return Self.luminance(planes)
-        case .blackAndWhite: return Self.bitmap(Self.luminance(planes), pixelsPerRow: settings.pixelsPerRow)
+        case .color: return Data(Self.interleaved(planes))
+        case .grayscale: return Data(Self.luminance(planes))
+        case .blackAndWhite:
+            return Data(Self.bitmap(Self.luminance(planes), pixelsPerRow: settings.pixelsPerRow))
         }
     }
 
@@ -98,43 +99,31 @@ struct StripRenderer {
         return output
     }
 
-    private static func interleaved(_ planes: [[UInt8]]) -> Data {
-        var output = Data(count: planes[0].count * planes.count)
-        output.withUnsafeMutableBytes { bytes in
-            for (channel, plane) in planes.enumerated() {
-                for index in plane.indices { bytes[index * planes.count + channel] = plane[index] }
-            }
+    private static func interleaved(_ planes: [[UInt8]]) -> [UInt8] {
+        var output = [UInt8](repeating: 0, count: planes[0].count * planes.count)
+        for (channel, plane) in planes.enumerated() {
+            for index in plane.indices { output[index * planes.count + channel] = plane[index] }
         }
         return output
     }
 
-    private static func luminance(_ planes: [[UInt8]]) -> Data {
-        let (red, green, blue) = (planes[0], planes[1], planes[2])
-        var output = Data(count: red.count)
-        output.withUnsafeMutableBytes { bytes in
-            for index in red.indices {
-                let sum =
-                    Int32(red[index]) * luminanceWeights[0] + Int32(green[index]) * luminanceWeights[1]
-                    + Int32(blue[index]) * luminanceWeights[2]
-                bytes[index] = UInt8(sum / luminanceDivisor)
+    private static func luminance(_ planes: [[UInt8]]) -> [UInt8] {
+        planes[0].indices.map { index in
+            var sum: Int32 = 0
+            for channel in planes.indices {
+                sum += Int32(planes[channel][index]) * luminanceWeights[channel]
             }
+            return UInt8(sum / luminanceDivisor)
         }
-        return output
     }
 
     /// One bit per pixel, set for white.
-    private static func bitmap(_ gray: Data, pixelsPerRow: Int) -> Data {
+    private static func bitmap(_ gray: [UInt8], pixelsPerRow: Int) -> [UInt8] {
         let bytesPerRow = (pixelsPerRow + 7) / 8
-        let height = gray.count / pixelsPerRow
-        var output = Data(count: bytesPerRow * height)
-        output.withUnsafeMutableBytes { bits in
-            gray.withUnsafeBytes { samples in
-                for y in 0..<height {
-                    for x in 0..<pixelsPerRow where samples[y * pixelsPerRow + x] >= blackThreshold {
-                        bits[y * bytesPerRow + x / 8] |= 0x80 >> UInt8(x % 8)
-                    }
-                }
-            }
+        var output = [UInt8](repeating: 0, count: bytesPerRow * (gray.count / pixelsPerRow))
+        for index in gray.indices where gray[index] >= blackThreshold {
+            let (y, x) = index.quotientAndRemainder(dividingBy: pixelsPerRow)
+            output[y * bytesPerRow + x / 8] |= 0x80 >> UInt8(x % 8)
         }
         return output
     }
