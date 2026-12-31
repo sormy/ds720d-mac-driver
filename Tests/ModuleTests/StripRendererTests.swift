@@ -26,13 +26,13 @@ func emptyFeederLinesAreTrimmedAndPaperIsWhite(side: Side) throws {
     #expect(rows.count == 160 * settings.bytesPerRow)
 }
 
-@Test(arguments: [300, 600], ColorMode.allCases)
+@Test(arguments: [150, 200, 300, 600], ColorMode.allCases)
 func stripsAddUpToTheWholePage(resolution: Int, mode: ColorMode) throws {
     let changes = ["ICAP_XRESOLUTION": resolution, "ICAP_PIXELTYPE": mode.rawValue]
     let (rows, settings) = try render([strip(paper: 80), strip(paper: 80)], changes)
     let (whole, _) = try render([strip(paper: 160)], changes)
     #expect(rows == whole)
-    #expect(rows.count == 160 * settings.bytesPerRow)
+    #expect(rows.count == settings.resolution.rows(fromLines: 160) * settings.bytesPerRow)
 }
 
 @Test func blackAndWhiteSetsBitsForWhite() throws {
@@ -47,4 +47,22 @@ func stripsAddUpToTheWholePage(resolution: Int, mode: ColorMode) throws {
         ["offsetX": 1300, "offsetY": 70, "width": 50, "height": 30])
     #expect(rows.count == 30 * settings.bytesPerRow)
     #expect(rows.allSatisfy { $0 == 255 })
+}
+
+@Test(
+    arguments: Side.allCases, [(150, 150..<500), (200, 200..<666), (300, 300..<1000), (600, 600..<2000)])
+func pagesAreAsWideAsThePaper(side: Side, scan: (resolution: Int, pixels: Range<Int>)) throws {
+    let settings = try ScanSettings(
+        parameters(["ICAP_XRESOLUTION": scan.resolution, "width": scan.resolution * 17 / 2]))
+    var renderer = StripRenderer(settings: settings, side: side)
+    _ = try renderer.render(strip(paper: 75, side: side, columns: 300..<1000))
+    _ = try renderer.render(strip(paper: 5, side: side, columns: 100..<1000))
+    #expect(renderer.paperPixels == scan.pixels)
+}
+
+@Test func selectionKeepsItsWidth() throws {
+    let settings = try ScanSettings(parameters(["offsetX": 100, "width": 500]))
+    var renderer = StripRenderer(settings: settings, side: .front)
+    _ = try renderer.render(strip(paper: 80, columns: 300..<400))
+    #expect(renderer.paperPixels == 0..<500)
 }

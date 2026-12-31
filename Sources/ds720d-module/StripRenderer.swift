@@ -10,6 +10,8 @@ struct StripRenderer {
 
     private static let emptyFeederLevel: UInt8 = 24
     private static let minimumLitSamples = RawStrip.bytesPerLine / 50
+    /// Share of the lines that must be lit in a column. Ignores dust, keeps the edges of a crooked sheet.
+    private static let minimumLitLineShare = 10
     private static let luminanceWeights: [Int32] = [77, 150, 29]
     private static let luminanceDivisor: Int32 = 256
     private static let blackThreshold: UInt8 = 128
@@ -17,13 +19,18 @@ struct StripRenderer {
     private let settings: ScanSettings
     private let columns: Range<Int>
     private let whiteTables: [[UInt8]]
+    private var averager: LineAverager
     private var paperLineCount = 0
+    private var averagedLineCount = 0
+    private var litLineCounts: [Int]
     /// Dark lines, which belong to the sheet only if more of it follows.
     private var heldLines = Data()
 
     init(settings: ScanSettings, side: Side) {
         self.settings = settings
         columns = settings.columns(on: side)
+        averager = LineAverager(settings.resolution)
+        litLineCounts = [Int](repeating: 0, count: columns.count)
         whiteTables = side.whiteLevels.map { level in
             (0...255).map { UInt8(min($0 * 255 / Int(level), 255)) }
         }
@@ -31,14 +38,40 @@ struct StripRenderer {
 
     /// Returns complete rows, or nothing while no part of the sheet has arrived.
     mutating func render(_ strip: RawStrip) throws -> Data {
-        let lines = croppedLines(takePaperLines(of: strip))
+        let lines = averager.average(croppedLines(takePaperLines(of: strip)))
         guard !lines.isEmpty else { return Data() }
+        countLitLines([UInt8](lines))
         let planes = try (0..<RawStrip.channelCount).map { try plane($0, of: lines) }
         switch settings.colorMode {
         case .color: return Data(Self.interleaved(planes))
         case .grayscale: return Data(Self.luminance(planes))
         case .blackAndWhite:
             return Data(Self.bitmap(Self.luminance(planes), pixelsPerRow: settings.pixelsPerRow))
+        }
+    }
+
+    /// The part of each row that shows paper.
+    var paperPixels: Range<Int> {
+        let isLit = { (count: Int) in count * Self.minimumLitLineShare >= averagedLineCount }
+        guard settings.followsPaper, let first = litLineCounts.firstIndex(where: isLit),
+            let last = litLineCounts.lastIndex(where: isLit)
+        else { return 0..<settings.pixelsPerRow }
+        return settings.resolution.pixels(
+            fromColumns: first)..<settings.resolution.pixels(
+                fromColumns: last + 1)
+    }
+
+    private mutating func countLitLines(_ lines: [UInt8]) {
+        averagedLineCount += lines.count / RawStrip.bytesPerLine
+        for start in stride(from: 0, to: lines.count, by: RawStrip.bytesPerLine) {
+            for (index, column) in columns.enumerated() {
+                let red = start + column
+                let green = red + RawStrip.pixelsPerLine
+                let blue = green + RawStrip.pixelsPerLine
+                if max(lines[red], lines[green], lines[blue]) > Self.emptyFeederLevel {
+                    litLineCounts[index] += 1
+                }
+            }
         }
     }
 

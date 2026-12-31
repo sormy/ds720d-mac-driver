@@ -1,0 +1,1 @@
+%staff ALL=(root) NOPASSWD: /Library/PrivilegedHelperTools/ds720d-relay ""

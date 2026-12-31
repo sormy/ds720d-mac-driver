@@ -17,12 +17,14 @@ and other apps that can scan.
 | Mac | Intel with macOS 10.15.4 or later, Apple silicon with macOS 11 or later (tested on Apple silicon with macOS 26) |
 | Color | Color, gray, black and white |
 | Sides | One or both |
-| Resolution | 300×300 or 300×600 dpi (shown as 300 and 600) |
+| Resolution | 150, 200, 300 and 600 dpi |
+| Cropping | Pages are trimmed to the paper, in length and width |
 | Paper | Up to 8.5 inches wide. Up to 32 inches long, or 16 inches for both sides |
 | Long receipts | Yes, tested with a 12 inch receipt |
 
-Color is 24-bit, the most the scanner puts out. Not supported: calibration, and true 600×600 dpi, because the
-scanner only sends 300 dots per inch across the page.
+The scanner itself only has 300×300 and 300×600 dpi. 150 and 200 dpi are scaled down from 300 to make smaller
+files, and 600 dpi is only sharper along the length of the page. Color is 24-bit, the most the scanner puts out.
+Calibration is not supported.
 
 ## Install
 
@@ -70,9 +72,8 @@ sudo installer -pkg ds720d-mac-driver.pkg -target /
 3. Choose color, resolution and paper size. For both sides, turn on **Duplex**.
 4. Click **Scan**.
 
-Use 300 dpi for most documents. 600 dpi is slower and only sharper along the length of the page. The scan
-always has the length of your sheet, whatever paper size you pick. For receipts, a narrow size such as A6
-avoids black space at the side.
+Use 300 dpi for most documents. 600 dpi is slower. For receipts and other small paper, keep the paper size at
+A4 or US Letter: the scan is trimmed to the paper.
 
 Preview and Image Capture show the page when the scan is done, not while the paper moves. They do this for every
 scanner with a paper feeder.
@@ -97,7 +98,31 @@ sudo "/Library/Image Capture/Devices/Brother DS-720D.app/Contents/Resources/unin
 - `Brother DS-720D.app` in `/Library/Image Capture/Devices`: the driver. macOS starts it when an app opens the
   scanner, and stops it afterwards. Nothing runs in the background.
 - `ds720d-relay` in `/Library/PrivilegedHelperTools`: a small helper that talks to the scanner over USB. It runs
-  as root, and the account that installed the driver can start it without a password. It blocks firmware updates.
+  as root, and every account on the Mac can start it without a password. It only accepts the commands that
+  scanning needs, so it cannot change the scanner's firmware.
+
+## Alternatives
+
+Two other free drivers for this scanner, compared from their code and documentation on December 31, 2026:
+
+| | This driver | [ds720d-airscan](https://github.com/frugonn-gamin/ds720d-airscan) | [ds720d-macos](https://github.com/Korben00/ds720d-macos) |
+| --- | --- | --- | --- |
+| How the Mac sees it | USB scanner | Network scanner | USB scanner |
+| Always running | Nothing | Three small programs | Nothing |
+| Oldest macOS | 10.15.4 on Intel, 11 on Apple silicon | 11 | 14 |
+| Resolution | 150, 200, 300, 600 dpi | 150, 200, 300, 600 dpi | 300 dpi |
+| Color modes | Color, gray, black and white | Color, gray, black and white | Color |
+| Trims to the paper | Yes | Yes | Yes |
+| What its root helper allows | Only the commands needed to scan | Any command except one for firmware | Only preparing the USB connection |
+| Scan interrupted | Keeps the part already scanned | Drops the sheet | Drops the sheet |
+| Installer | macOS warns, not signed | macOS warns, not signed | Signed and approved by Apple |
+| Status | Released | Released | Experimental preview |
+
+Pick this one for the simplest setup, an older Mac, or if you want nothing running in the background. Pick
+ds720d-macos if you need a signed installer and 300 dpi color is enough.
+
+There is also [brother-portable-scanner-macos](https://github.com/10YAR/brother-portable-scanner-macos), a separate
+scanning app instead of a driver.
 
 ## About
 

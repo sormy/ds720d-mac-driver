@@ -10,7 +10,7 @@ enum ScannerCapabilities {
     private static let onePassDuplex = 1
 
     static var dictionary: NSDictionary {
-        let resolutions = ScanWindow.LineResolution.allCases.map(\.rawValue)
+        let resolutions = Resolution.allCases.map(\.rawValue)
         let bitDepths = [1, 8]
         let colorModes = ColorMode.allCases.map(\.rawValue)
         return [
@@ -31,8 +31,8 @@ enum ScannerCapabilities {
             "ICAP_PHYSICALHEIGHT": value(ScanWindow.maxLengthInInches * ScanWindow.pixelResolution),
             "ICAP_XNATIVERESOLUTION": value(ScanWindow.pixelResolution),
             "ICAP_YNATIVERESOLUTION": value(ScanWindow.pixelResolution),
-            "ICAP_XRESOLUTION": choice(of: resolutions, selected: resolutions[0]),
-            "ICAP_YRESOLUTION": choice(of: resolutions, selected: resolutions[0]),
+            "ICAP_XRESOLUTION": choice(of: resolutions, selected: Resolution.standard.rawValue),
+            "ICAP_YRESOLUTION": choice(of: resolutions, selected: Resolution.standard.rawValue),
         ]
     }
 

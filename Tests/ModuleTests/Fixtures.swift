@@ -15,13 +15,17 @@ func parameters(_ changes: [String: Any] = [:]) -> NSDictionary {
     return defaults.merging(changes) { $1 } as NSDictionary
 }
 
-/// White paper, except for a red left half, surrounded by empty feeder lines.
-func strip(emptyBefore: Int = 0, paper: Int, emptyAfter: Int = 0, side: Side = .front) -> RawStrip {
-    let half = RawStrip.sensorPixels / 2
-    let padding = Data(count: RawStrip.pixelsPerLine - RawStrip.sensorPixels)
+/// White paper, except for a red left half, surrounded by empty feeder lines and columns.
+func strip(
+    emptyBefore: Int = 0, paper: Int, emptyAfter: Int = 0, side: Side = .front,
+    columns: Range<Int> = 0..<RawStrip.sensorPixels
+) -> RawStrip {
+    let half = columns.count / 2
+    let before = Data(count: columns.lowerBound)
+    let after = Data(count: RawStrip.pixelsPerLine - columns.upperBound)
     let line = side.whiteLevels.enumerated().reduce(into: Data()) { line, channel in
-        line += Data(repeating: channel.offset == 0 ? channel.element : 30, count: half)
-        line += Data(repeating: channel.element, count: half) + padding
+        line += before + Data(repeating: channel.offset == 0 ? channel.element : 30, count: half)
+        line += Data(repeating: channel.element, count: columns.count - half) + after
     }
     let sensorNoise = Data(count: RawStrip.bytesPerLine - 10) + Data(repeating: 23, count: 10)
     let lines =

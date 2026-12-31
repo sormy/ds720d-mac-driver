@@ -29,6 +29,20 @@ func paperSizeKeepsTheWholeLength(width: Int, columns: Range<Int>) throws {
     #expect(settings.pixelsPerRow == 1000)
 }
 
+@Test(arguments: [(150, 1278, 100..<200, 200..<400), (200, 1704, 75..<150, 150..<300)])
+func lowResolutionsCoverTheSameArea(resolution: Int, width: Int, columns: Range<Int>, lines: Range<Int>)
+    throws
+{
+    let whole = try ScanSettings(parameters(["ICAP_XRESOLUTION": resolution, "width": resolution * 17 / 2]))
+    #expect(whole.pixelsPerRow == width)
+    let selection = try ScanSettings(
+        parameters([
+            "ICAP_XRESOLUTION": resolution, "offsetX": 50, "offsetY": 100, "width": 50, "height": 100,
+        ]))
+    #expect(selection.columns == columns)
+    #expect(selection.lines == lines)
+}
+
 @Test(arguments: [(ColorMode.color, 7668), (.grayscale, 2556), (.blackAndWhite, 320)])
 func rowsArePacked(mode: ColorMode, bytesPerRow: Int) throws {
     let settings = try ScanSettings(parameters(["ICAP_PIXELTYPE": setting(mode.rawValue)]))

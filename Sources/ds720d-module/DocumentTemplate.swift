@@ -35,7 +35,9 @@ struct DocumentTemplate {
         ]
     }
 
-    func write(_ rows: Data, of side: Side, settings: ScanSettings) throws -> URL {
+    func write(
+        _ rows: Data, showing pixels: Range<Int>, of side: Side, settings: ScanSettings
+    ) throws -> URL {
         let url = unusedURL()
         let resolution = settings.resolution.rawValue
         let properties: [CFString: Any] = [
@@ -44,7 +46,8 @@ struct DocumentTemplate {
             kCGImagePropertyDPIHeight: resolution,
             kCGImagePropertyOrientation: orientations[side] ?? 1,
         ]
-        guard let image = Self.image(rows, settings: settings).flatMap(encodable),
+        guard
+            let image = Self.image(rows, showing: pixels, settings: settings).flatMap(encodable),
             let destination = CGImageDestinationCreateWithURL(url as CFURL, format as CFString, 1, nil)
         else { throw Failure.cannotEncode }
         CGImageDestinationAddImage(destination, image, properties as CFDictionary)
@@ -72,16 +75,23 @@ struct DocumentTemplate {
         return context?.makeImage()
     }
 
-    private static func image(_ rows: Data, settings: ScanSettings) -> CGImage? {
+    private static func image(_ rows: Data, showing pixels: Range<Int>, settings: ScanSettings) -> CGImage? {
         let mode = settings.colorMode
-        guard let provider = CGDataProvider(data: rows as CFData),
+        let firstByte = pixels.lowerBound * mode.bitsPerPixel / 8
+        let width = pixels.upperBound - firstByte * 8 / mode.bitsPerPixel
+        let bytesPerRow = (width * mode.bitsPerPixel + 7) / 8
+        var visible = Data(capacity: rows.count / settings.bytesPerRow * bytesPerRow)
+        for start in stride(from: rows.startIndex + firstByte, to: rows.endIndex, by: settings.bytesPerRow) {
+            visible += rows[start..<start + bytesPerRow]
+        }
+        guard let provider = CGDataProvider(data: visible as CFData),
             let colorSpace = CGColorSpace(
                 name: mode == .color ? CGColorSpace.sRGB : CGColorSpace.genericGrayGamma2_2)
         else { return nil }
         return CGImage(
-            width: settings.pixelsPerRow, height: rows.count / settings.bytesPerRow,
+            width: width, height: rows.count / settings.bytesPerRow,
             bitsPerComponent: mode.bitsPerChannel, bitsPerPixel: mode.bitsPerPixel,
-            bytesPerRow: settings.bytesPerRow, space: colorSpace,
+            bytesPerRow: bytesPerRow, space: colorSpace,
             bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue), provider: provider,
             decode: nil,
             shouldInterpolate: false, intent: .defaultIntent)
