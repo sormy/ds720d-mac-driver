@@ -68,26 +68,6 @@ private func scanner(_ fake: FakeScanner) throws -> DocumentScanner {
     DocumentScanner(channel: try ScannerChannel(transport: fake))
 }
 
-private let inquiry: [UInt8] =
-    [6, 0, 2, 2, 31, 0, 0, 0] + Array("Brother DS-720D         1.00".utf8)
-
-@Test func identifyReadsHeaderThenFullInquiry() throws {
-    let fake = FakeScanner()
-    fake.responses[0x12] = inquiry
-    let identity = try scanner(fake).identify()
-    #expect(identity.vendor == "Brother")
-    #expect(identity.product == "DS-720D")
-    #expect(identity.revision == "1.00")
-    #expect(fake.commands == [[0x12, 0, 0, 0, 5, 0, 0, 0, 0, 0], [0x12, 0, 0, 0, 36, 0, 0, 0, 0, 0]])
-    #expect(!fake.locked)
-}
-
-@Test func truncatedInquiryIsRejected() {
-    let fake = FakeScanner()
-    fake.responses[0x12] = [0, 0]
-    #expect(throws: DocumentScanner.Failure.shortResponse(Data([0, 0]))) { try scanner(fake).identify() }
-}
-
 @Test(arguments: [(UInt8(0x00), PaperState.absent), (0x01, .present), (0x80, .absent), (0x81, .present)])
 func paperPresenceUsesLowestBit(status: UInt8, expected: PaperState) throws {
     let fake = FakeScanner()
@@ -123,32 +103,40 @@ func feederFaultsAreRecognized(qualifier: UInt8, expected: PaperState) throws {
     #expect(try scanner(fake).paperState() == expected)
 }
 
-@Test func endlessScanStopsAtTheMaximumLength() throws {
-    let fake = FakeScanner()
-    let pages = try scanner(fake).scan(ScanWindow(lineResolution: .standard, isDuplex: false))
-    #expect(pages.map(\.samples.count) == [32 * 300 * 2592 * 3])
+private let window = ScanWindow(lineResolution: .standard, isDuplex: false)
+
+private func capturedLines(
+    _ fake: FakeScanner, timeout: TimeInterval = DocumentScanner.scanTimeout, maxStrips: Int = .max
+) throws -> Int {
+    var strips: [RawStrip] = []
+    try scanner(fake).scan(window, timeout: timeout) { strip in
+        strips.append(strip)
+        return strips.count < maxStrips
+    }
     #expect(fake.commands.last?.first == 0x17)
+    return strips.map(\.samples.count).reduce(0, +) / RawStrip.bytesPerLine
+}
+
+@Test func endlessScanStopsAtTheMaximumLength() throws {
+    #expect(try capturedLines(FakeScanner()) == 32 * 300)
 }
 
 @Test func slowScanStopsAtTheTimeout() throws {
-    let fake = FakeScanner()
-    let pages = try scanner(fake).scan(ScanWindow(lineResolution: .standard, isDuplex: false), timeout: 0)
-    #expect(pages.map(\.samples.count) == [0])
-    #expect(fake.commands.last?.first == 0x17)
+    #expect(try capturedLines(FakeScanner(), timeout: 0) == 0)
+}
+
+@Test func cancelledScanStops() throws {
+    #expect(try capturedLines(FakeScanner(), maxStrips: 2) == 2 * StripAssembler.linesPerStrip)
 }
 
 @Test func interruptedScanKeepsTheCapturedPart() throws {
     let fake = FakeScanner()
     fake.imageBlocksBeforeFailure = 1
-    let pages = try scanner(fake).scan(ScanWindow(lineResolution: .standard, isDuplex: false))
-    #expect(pages.map(\.samples.count) == [2592 * 2400])
-    #expect(fake.commands.last?.first == 0x17)
+    #expect(try capturedLines(fake) == 800)
 }
 
 @Test func scanThatCapturedNothingFails() {
     let fake = FakeScanner()
     fake.imageBlocksBeforeFailure = 0
-    #expect(throws: ScannerChannel.Failure.self) {
-        try scanner(fake).scan(ScanWindow(lineResolution: .standard, isDuplex: false))
-    }
+    #expect(throws: ScannerChannel.Failure.self) { try scanner(fake).scan(window) { _ in true } }
 }

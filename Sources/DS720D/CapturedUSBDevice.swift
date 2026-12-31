@@ -26,7 +26,7 @@ public final class CapturedUSBDevice: BulkPipes {
     private let output: IOUSBHostPipe
 
     public init() throws {
-        let service = try Self.findDevice()
+        guard let service = ScannerService.find() else { throw Failure.notConnected }
         defer { IOObjectRelease(service) }
         device = try IOUSBHostDevice(
             __ioService: service, options: .deviceCapture, queue: nil, interestHandler: nil)
@@ -75,12 +75,6 @@ public final class CapturedUSBDevice: BulkPipes {
             throw BulkPipeError.stalled
         }
         return transferred
-    }
-
-    private static func findDevice() throws -> io_service_t {
-        let service = IOServiceGetMatchingService(kIOMainPortDefault, ScannerPresence.matching)
-        guard service != IO_OBJECT_NULL else { throw Failure.notConnected }
-        return service
     }
 
     private static func openMassStorageInterface(of device: io_service_t) throws -> IOUSBHostInterface {

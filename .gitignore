@@ -2,4 +2,4 @@
 .swiftpm/
 .DS_Store
 bin/
-ds720d-mac-driver.tar.gz
+ds720d-mac-driver.pkg

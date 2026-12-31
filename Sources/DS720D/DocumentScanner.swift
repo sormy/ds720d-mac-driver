@@ -1,26 +1,5 @@
 import Foundation
 
-public struct ScannerIdentity: Equatable, Sendable {
-    private static let standardLength = 36
-
-    public let vendor: String
-    public let product: String
-    public let revision: String
-    public let rawInquiry: Data
-
-    init?(inquiry: Data) {
-        guard inquiry.count >= Self.standardLength else { return nil }
-        let bytes = [UInt8](inquiry)
-        func text(_ range: Range<Int>) -> String {
-            String(decoding: bytes[range], as: UTF8.self).trimmingCharacters(in: .whitespaces)
-        }
-        vendor = text(8..<16)
-        product = text(16..<32)
-        revision = text(32..<36)
-        rawInquiry = inquiry
-    }
-}
-
 public enum PaperState: Equatable, Sendable {
     case absent
     case present
@@ -45,7 +24,6 @@ public struct DocumentScanner {
         case shortResponse(Data)
     }
 
-    private static let inquiryHeaderLength: UInt8 = 5
     private static let paperPresentBit: UInt8 = 0x01
     /// Far more than the longest sheet takes.
     public static let scanTimeout: TimeInterval = 120
@@ -54,17 +32,6 @@ public struct DocumentScanner {
 
     public init(channel: ScannerChannel) {
         self.channel = channel
-    }
-
-    public func identify() throws -> ScannerIdentity {
-        let header = try channel.perform(.inquiry(responseLength: Self.inquiryHeaderLength))
-        guard header.count == Int(Self.inquiryHeaderLength), let additionalLength = header.last else {
-            throw Failure.shortResponse(header)
-        }
-        let fullLength = UInt8(clamping: Int(Self.inquiryHeaderLength) + Int(additionalLength))
-        let inquiry = try channel.perform(.inquiry(responseLength: fullLength))
-        guard let identity = ScannerIdentity(inquiry: inquiry) else { throw Failure.shortResponse(inquiry) }
-        return identity
     }
 
     public func paperState() throws -> PaperState {
@@ -81,25 +48,33 @@ public struct DocumentScanner {
         return status & Self.paperPresentBit != 0 ? .present : .absent
     }
 
-    /// Feeds one sheet and returns its sides, front first. An interrupted scan returns the part it captured.
-    public func scan(_ window: ScanWindow, timeout: TimeInterval = scanTimeout) throws -> [RawPage] {
+    /// Feeds one sheet and passes on its strips as they arrive, until `onStrip` returns false.
+    /// An interrupted scan keeps the part it captured.
+    public func scan(
+        _ window: ScanWindow, timeout: TimeInterval = scanTimeout, onStrip: (RawStrip) throws -> Bool
+    ) throws {
         for command in ScannerCommand.prepareScan(window) { try channel.perform(command) }
         defer { _ = try? channel.perform(.release) }
         try channel.perform(.startScan)
 
         let deadline = Date(timeIntervalSinceNow: timeout)
-        var blocks: [Data] = []
+        var assembler = StripAssembler(isDuplex: window.isDuplex)
         var byteCount = 0
-        do {
-            while byteCount < window.maxByteCount, Date() < deadline,
-                let block = try channel.readImageBlock(.readImage)
-            {
-                blocks.append(block)
-                byteCount += block.count
-            }
-        } catch {
-            if blocks.isEmpty { throw error }
+        while byteCount < window.maxByteCount, Date() < deadline,
+            let block = try nextBlock(isFirst: byteCount == 0)
+        {
+            byteCount += block.count
+            for strip in assembler.append(block) where try !onStrip(strip) { return }
         }
-        return window.pages(from: blocks)
+        if let rest = assembler.finish() { _ = try onStrip(rest) }
+    }
+
+    private func nextBlock(isFirst: Bool) throws -> Data? {
+        do {
+            return try channel.readImageBlock(.readImage)
+        } catch {
+            if isFirst { throw error }
+            return nil
+        }
     }
 }

@@ -10,7 +10,7 @@ public final class RelayProcess {
 
     public init() throws {
         let replies = Pipe()
-        process.executableURL = URL(filePath: "/usr/bin/sudo")
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")
         process.arguments = ["-n", Self.installedPath]
         process.standardInput = requests
         process.standardOutput = replies

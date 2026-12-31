@@ -17,10 +17,6 @@ struct ScannerCommand: Equatable {
 
     static let requestSense = ScannerCommand(0x03, responseLength: UInt8(SenseData.length))
     static let mediaCheck = ScannerCommand(0x08, responseLength: 2)
-
-    static func inquiry(responseLength: UInt8) -> ScannerCommand {
-        ScannerCommand(0x12, responseLength: responseLength)
-    }
 }
 
 /// Sends scanner commands through `VendorRequest` tunnelling.

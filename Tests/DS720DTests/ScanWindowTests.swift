@@ -34,13 +34,33 @@ func windowMatchesVendorDriver(window: ScanWindow, expected: String) {
     #expect(hex(ScannerCommand.startScan.bytes) == "1b000000008000000000")
 }
 
-@Test func duplexBlocksAreSplitAndRearIsMirrored() {
-    let line = { (first: UInt8, last: UInt8) in
-        Data([first]) + Data(count: 2554) + Data([last]) + Data(count: 36)
+private func line(_ first: UInt8, _ last: UInt8) -> Data {
+    Data([first]) + Data(count: RawStrip.sensorPixels - 2) + Data([last])
+        + Data(count: RawStrip.pixelsPerLine - RawStrip.sensorPixels)
+}
+
+private func strip(_ planarLine: Data) -> Data {
+    (0..<StripAssembler.linesPerStrip * RawStrip.channelCount).reduce(into: Data()) { data, _ in
+        data += planarLine
     }
-    let block = { (line: Data) in (0..<240).reduce(into: Data()) { data, _ in data += line } }
-    let front = block(line(1, 2))
-    let rear = block(line(3, 4))
-    let pages = ScanWindow(lineResolution: .standard, isDuplex: true).pages(from: [front, rear, front, rear])
-    #expect(pages.map(\.samples) == [front + front, block(line(4, 3)) + block(line(4, 3))])
+}
+
+@Test(arguments: [100_000, 622_080, 1_000_000])
+func duplexStripsAlternateAndRearIsMirrored(blockLength: Int) {
+    let data = strip(line(1, 2)) + strip(line(3, 4)) + strip(line(1, 2)) + strip(line(3, 4))
+    var assembler = StripAssembler(isDuplex: true)
+    let strips = stride(from: 0, to: data.count, by: blockLength).flatMap {
+        assembler.append(Data(data[$0..<min($0 + blockLength, data.count)]))
+    }
+    let front = RawStrip(side: .front, samples: strip(line(1, 2)))
+    let rear = RawStrip(side: .rear, samples: strip(line(4, 3)))
+    #expect(strips == [front, rear, front, rear])
+    #expect(assembler.finish() == nil)
+}
+
+@Test func incompleteStripIsKeptAtTheEnd() {
+    var assembler = StripAssembler(isDuplex: false)
+    let wholeLines = Data(count: 3 * RawStrip.bytesPerLine)
+    #expect(assembler.append(wholeLines + Data(count: 10)).isEmpty)
+    #expect(assembler.finish() == RawStrip(side: .front, samples: wholeLines))
 }

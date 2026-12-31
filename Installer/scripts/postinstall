@@ -1,0 +1,18 @@
+#!/bin/bash
+# Lets the logged-in user start the relay, and nothing else, as root without a password.
+set -euo pipefail
+
+relay=/Library/PrivilegedHelperTools/ds720d-relay
+rule=/private/etc/sudoers.d/ds720d-relay
+user="$(/usr/bin/stat -f %Su /dev/console)"
+
+if [[ "$user" == root ]]; then
+    echo "Log in on this Mac before installing the driver" >&2
+    exit 1
+fi
+
+draft="$(mktemp)"
+trap 'rm -f "$draft"' EXIT
+echo "$user ALL=(root) NOPASSWD: $relay \"\"" > "$draft"
+/usr/sbin/visudo -cqf "$draft"
+install -o root -g wheel -m 440 "$draft" "$rule"
